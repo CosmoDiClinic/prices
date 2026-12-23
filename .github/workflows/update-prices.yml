@@ -1,0 +1,39 @@
+name: Update prices from Altegio
+
+on:
+  schedule:
+    - cron: "17 2 * * *"   # каждый день около 06:17 по Дубаю
+  workflow_dispatch:        # кнопка Run workflow для ручного запуска
+
+permissions:
+  contents: write
+  pages: write
+  actions: write
+
+concurrency: update-prices
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get prices
+        run: python3 sync_prices.py
+        env:
+          ALTEGIO_API_KEY: ${{ secrets.ALTEGIO_API_KEY }}
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+            git config user.name "price-sync"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "Update prices from Altegio"
+            git push
+            gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          fi
+      - name: Keep schedule active
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/update-prices.yml/enable" || true
